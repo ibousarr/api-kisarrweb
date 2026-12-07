@@ -1,0 +1,25 @@
+https://example.com {
+    # Enable Zstd and Gzip compression
+    encode zstd gzip
+
+    # Block public access to Prometheus /metrics (allow only localhost / Docker internal subnets)
+    @metrics {
+        path /metrics
+        not remote_ip 127.0.0.1 ::1 172.16.0.0/12 10.0.0.0/8
+    }
+    respond @metrics "Forbidden" 403
+
+    # Reverse proxy all traffic to FastAPI bound on 127.0.0.1:8000
+    reverse_proxy 127.0.0.1:8000 {
+        # Preserve incoming X-Request-ID if present; otherwise FastAPI middleware generates one
+        header_up X-Real-IP {remote_host}
+    }
+
+    # Security headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+}

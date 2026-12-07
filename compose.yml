@@ -1,0 +1,63 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mydb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mydb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: "FastAPI Postgres Production"
+      DEBUG: "false"
+      # Note: hostname is "db" (the Docker Compose service name), not "localhost"
+      DATABASE_URL: "postgresql+psycopg://postgres:postgres@db:5432/mydb"
+      REDIS_URL: "redis://redis:6379/0"
+    depends_on:
+      db:
+        condition: service_healthy
+
+    redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    build: .
+    entrypoint: []
+    command: ["arq", "app.worker.WorkerSettings"]
+    restart: unless-stopped
+    environment:
+      APP_NAME: "FastAPI Postgres Worker"
+      DEBUG: "false"
+      DATABASE_URL: "postgresql+psycopg://postgres:postgres@db:5432/mydb"
+      REDIS_URL: "redis://redis:6379/0"
+      SECRET_KEY: "your-secret-key"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
